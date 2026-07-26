@@ -1,4 +1,5 @@
 ## A Spectral Entropy Axiomatic Framework: A Computationally Observable Approach to High-Dimensional Kakeya Direction Sets
+https://zhuanlan.zhihu.com/p/2064732482520589808
 
 ### I. Where Does the Problem Lie?
 
