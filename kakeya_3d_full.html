@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kakeya 方向集 · N维谱几何 · SO(D)旋转投影</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; background:#ffffff; color:#1a1a2e; font-family:system-ui,-apple-system,sans-serif; }
+#app { display:grid; grid-template-columns:1fr 380px; width:100%; height:100%; }
+#three-wrap { position:relative; background:#f5f5f8; overflow:hidden; }
+#three-wrap canvas { display:block; width:100%!important; height:100%!important; }
+#side { display:flex; flex-direction:column; border-left:1px solid rgba(0,0,0,0.08); background:#fafafe; overflow-y:auto; }
+.section { padding:16px 20px; border-bottom:1px solid rgba(0,0,0,0.06); }
+.section:last-child { border-bottom:none; flex:1; }
+.section h3 { font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:#8888a0; margin-bottom:8px; font-weight:500; }
+.btn { padding:5px 12px; border:1px solid rgba(0,0,0,0.12); border-radius:999px; background:rgba(255,255,255,0.8); color:#1a1a2e; font-size:11px; font-family:monospace; cursor:pointer; transition:all 0.15s; }
+.btn:hover { border-color:#6c5ce7; }
+.btn.active { background:#6c5ce7; border-color:#6c5ce7; color:#fff; }
+#cfg-overlay { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); display:flex; gap:6px; flex-wrap:wrap; justify-content:center; z-index:10; }
+#cfg-overlay .btn { background:rgba(255,255,255,0.85); backdrop-filter:blur(4px); }
+.metric-row { display:flex; justify-content:space-between; align-items:center; padding:4px 0; font-size:13px; }
+.metric-row .lbl { color:#8888a0; }
+.metric-row .val { font-family:monospace; font-weight:600; font-size:18px; }
+.val.purple { color:#6c5ce7; } .val.teal { color:#00b894; } .val.gold { color:#e17055; } .val.pink { color:#fd79a8; }
+.bar-wrap { display:flex; align-items:flex-end; gap:4px; height:90px; padding:8px 0; }
+.bar-col { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; height:100%; }
+.bar-fill { width:100%; border-radius:3px 3px 0 0; transition:height 0.4s; min-height:2px; }
+.bar-lbl { font-size:8px; color:#8888a0; font-family:monospace; }
+.phase-wrap { background:#f0f0f6; border-radius:8px; flex:1; min-height:100px; position:relative; overflow:hidden; }
+.phase-wrap canvas { width:100%!important; height:100%!important; }
+#fallback { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#8888a0; font-size:14px; }
+.cfg-name { color:#1a1a2e; font-weight:600; font-size:13px; }
+.dim-row { display:flex; gap:4px; flex-wrap:wrap; }
+.dim-tag { padding:2px 8px; border-radius:999px; font-size:10px; font-family:monospace; cursor:pointer; border:1px solid rgba(0,0,0,0.1); transition:all 0.15s; background:transparent; color:#8888a0; }
+.dim-tag:hover { border-color:#6c5ce7; color:#1a1a2e; }
+.dim-tag.active { background:#00b894; border-color:#00b894; color:#fff; }
+.dim-info { font-size:11px; color:#8888a0; margin-top:4px; font-family:monospace; }
+.view-mode { display:flex; gap:4px; }
+.view-btn { padding:3px 10px; border-radius:999px; font-size:10px; font-family:monospace; cursor:pointer; border:1px solid rgba(0,0,0,0.1); transition:all 0.15s; background:transparent; color:#8888a0; }
+.view-btn:hover { border-color:#6c5ce7; }
+.view-btn.active { background:#fd79a8; border-color:#fd79a8; color:#fff; }
+.nd-row { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+.nd-row label { font-size:10px; color:#8888a0; min-width:60px; }
+.nd-row input[type=range] { flex:1; accent-color:#6c5ce7; height:3px; }
+.nd-row .nv { font-size:10px; color:#6c5ce7; min-width:32px; text-align:right; font-family:monospace; }
+.nd-toggle { display:flex; gap:4px; flex-wrap:wrap; margin-bottom:6px; }
+.nd-btn { padding:2px 8px; border:1px solid rgba(0,0,0,0.1); border-radius:10px; font-size:9px; font-family:monospace; cursor:pointer; background:transparent; color:#8888a0; transition:all 0.15s; }
+.nd-btn.on { background:rgba(108,92,231,0.1); border-color:#6c5ce7; color:#6c5ce7; font-weight:600; }
+.nd-info-box { background:#f0f0f6; border-radius:6px; padding:6px 8px; font-size:10px; color:#8888a0; font-family:monospace; margin-bottom:6px; }
+.nd-info-box .v { color:#6c5ce7; font-weight:600; }
+.parallel-wrap { background:#f0f0f6; border-radius:8px; min-height:80px; position:relative; overflow:hidden; margin-top:6px; }
+.parallel-wrap canvas { width:100%!important; height:100%!important; }
+.beta-wrap { background:#f0f0f6; border-radius:8px; min-height:80px; position:relative; overflow:hidden; margin-top:6px; }
+.beta-wrap canvas { width:100%!important; height:100%!important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="three-wrap">
+    <div id="fallback">加载三维场景中...</div>
+    <div class="view-mode" style="position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:10;">
+      <button class="view-btn active" data-view="point">点云</button>
+      <button class="view-btn" data-view="stick">棍子</button>
+    </div>
+    <div id="cfg-overlay">
+      <button class="btn active" data-cfg="brush">超平面刷</button>
+      <button class="btn" data-cfg="torus">Clifford环面</button>
+      <button class="btn" data-cfg="uniform">均匀分布</button>
+      <button class="btn" data-cfg="multi">多重旋转刷</button>
+    </div>
+  </div>
+  <div id="side">
+    <div class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="cfg-name" id="cfg-name">超平面刷</span>
+        <span style="font-size:11px;color:#8888a0;font-family:monospace;" id="status-info">H=—</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:70px;background:#f0f0f6;border-radius:6px;padding:8px;text-align:center;">
+          <div style="font-size:9px;color:#8888a0;text-transform:uppercase;letter-spacing:0.05em;">谱熵 H_dir</div>
+          <div class="val purple" id="h-dir" style="font-size:20px;">—</div>
+        </div>
+        <div style="flex:1;min-width:70px;background:#f0f0f6;border-radius:6px;padding:8px;text-align:center;">
+          <div style="font-size:9px;color:#8888a0;text-transform:uppercase;letter-spacing:0.05em;">空隙 η</div>
+          <div class="val teal" id="gap" style="font-size:20px;">—</div>
+        </div>
+        <div style="flex:1;min-width:70px;background:#f0f0f6;border-radius:6px;padding:8px;text-align:center;">
+          <div style="font-size:9px;color:#8888a0;text-transform:uppercase;letter-spacing:0.05em;">联合熵</div>
+          <div class="val gold" id="h-joint" style="font-size:20px;">—</div>
+        </div>
+        <div style="flex:1;min-width:70px;background:#f0f0f6;border-radius:6px;padding:8px;text-align:center;">
+          <div style="font-size:9px;color:#8888a0;text-transform:uppercase;letter-spacing:0.05em;">三重面 TP</div>
+          <div class="val pink" id="tp" style="font-size:20px;">—</div>
+        </div>
+      </div>
+    </div>
+    <div class="section">
+      <h3>维度切换 · 谱熵阈值 c_n</h3>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+        <input type="range" id="dim-slider" min="2" max="100" value="4" style="flex:1;accent-color:#6c5ce7;height:4px;">
+        <input type="number" id="dim-input" min="2" max="500" value="4" style="width:60px;padding:3px 6px;border:1px solid rgba(0,0,0,0.12);border-radius:6px;font-size:11px;font-family:monospace;background:#f5f5f8;color:#1a1a2e;text-align:center;">
+      </div>
+      <div class="dim-info" id="dim-info">d=4 · c_n=1.09 · 谱熵公理成立 ✅</div>
+    </div>
+    <div class="section">
+      <h3>🧊 SO(D) 旋转投影引擎</h3>
+      <div class="nd-info-box">
+        <div>当前维度 D = <span class="v" id="nd-dim-val">4</span> | R(D) = <span class="v" id="nd-rd-val">—</span></div>
+        <div>投影轴: 3个D维向量 → Givens旋转 → 3D</div>
+      </div>
+      <div class="nd-toggle">
+        <span class="nd-btn on" data-ndtoggle="auto">自动旋转</span>
+        <span class="nd-btn" data-ndtoggle="axes">显示D维轴</span>
+        <span class="nd-btn on" data-ndtoggle="sphere">投影球</span>
+      </div>
+      <div class="nd-row"><label>低维旋转</label><input type="range" id="nd-rot-low" min="0" max="360" value="0"><span class="nv" id="nd-rot-low-v">0°</span></div>
+      <div class="nd-row"><label>中维旋转</label><input type="range" id="nd-rot-mid" min="0" max="360" value="0"><span class="nv" id="nd-rot-mid-v">0°</span></div>
+      <div class="nd-row"><label>高维旋转</label><input type="range" id="nd-rot-high" min="0" max="360" value="0"><span class="nv" id="nd-rot-high-v">0°</span></div>
+      <div class="nd-row"><label>旋转速度</label><input type="range" id="nd-anim-spd" min="0" max="100" value="20"><span class="nv" id="nd-anim-spd-v">0.20</span></div>
+    </div>
+    <div class="section">
+      <h3>🌌 N维显示模式</h3>
+      <div style="font-size:9px;color:#8888a0;margin-bottom:6px;">主画布默认显示方向集{ω_i}⊂S^(d-1)的3D投影(DeepSeek风格)。高维通过点云分布/棍长差异体现。切换不同3D子空间请用下方SO(D)旋转滑块。</div>
+      <div class="nd-toggle">
+        <span class="nd-btn on" data-ndmode="default">默认(3D投影)</span>
+        <span class="nd-btn" data-ndmode="probe">🔬降维探针</span>
+        <span class="nd-btn" data-ndmode="section">🔪N维截面</span>
+      </div>
+      <div id="nd-mode-desc" style="font-size:9px;color:#6c5ce7;margin-top:4px;font-family:monospace;">默认: 方向集3D投影 + 极淡参考球</div>
+    </div>
+    <div class="section" style="flex:1;display:flex;flex-direction:column;">
+      <div style="display:flex;gap:12px;">
+        <div style="flex:1;display:flex;flex-direction:column;">
+          <h3>Gegenbauer谱能量 (D维)</h3>
+          <div class="bar-wrap" id="bar-chart"></div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;">
+          <h3>角度密度 ν(θ) · α=<span id="nu-alpha">—</span></h3>
+          <div class="phase-wrap" id="phase-wrap">
+            <canvas id="phase-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:8px;">
+        <h3>📊 平行坐标系 · D维分量</h3>
+        <div class="parallel-wrap" id="parallel-wrap" style="height:80px;">
+          <canvas id="parallel-canvas"></canvas>
+        </div>
+      </div>
+      <div style="margin-top:8px;">
+        <h3>β=5/2 谱衰减验证</h3>
+        <div class="beta-wrap" id="beta-wrap" style="height:90px;">
+          <canvas id="beta-canvas"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const wrap=document.getElementById('three-wrap');
+  const fallback=document.getElementById('fallback');
+  const hDirEl=document.getElementById('h-dir');
+  const gapEl=document.getElementById('gap');
+  const hJointEl=document.getElementById('h-joint');
+  const tpEl=document.getElementById('tp');
+  const barChart=document.getElementById('bar-chart');
+  const phaseCanvas=document.getElementById('phase-canvas');
+  const phaseWrap=document.getElementById('phase-wrap');
+  const parallelCanvas=document.getElementById('parallel-canvas');
+  const parallelWrap=document.getElementById('parallel-wrap');
+  const betaCanvas=document.getElementById('beta-canvas');
+  const betaWrap=document.getElementById('beta-wrap');
+  const cfgName=document.getElementById('cfg-name');
+  const statusInfo=document.getElementById('status-info');
+  const dimInfo=document.getElementById('dim-info');
+  const nuAlphaEl=document.getElementById('nu-alpha');
+  const ndDimVal=document.getElementById('nd-dim-val');
+  const ndRdVal=document.getElementById('nd-rd-val');
+
+  let currentCfg='brush', currentDim=4, currentView='point';
+  let scene, camera, renderer, points, sticks=[], sphere, axisLines=[], animId;
+  let ndDirs=null, projAxes=null, animTime=0, animSpd=0.2;
+  let ndAutoRotate=true, ndShowAxes=false, ndShowSphere=true;
+  let ndMode='default'; // default|manifold|probe|section
+
+  // ============================================================
+  // 数学工具库
+  // ============================================================
+  function lanczosGamma(x){
+    const g=7;const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+    if(x<0.5)return Math.PI/(Math.sin(Math.PI*x)*lanczosGamma(1-x));
+    x-=1;let a=c[0];const t=x+g+0.5;
+    for(let i=1;i<g+2;i++)a+=c[i]/(x+i);
+    return Math.sqrt(2*Math.PI)*Math.pow(t,x+0.5)*Math.exp(-t)*a;
+  }
+  function omega_d(d){return 2*Math.pow(Math.PI,d/2)/lanczosGamma(d/2);}
+  function R_d(d){if(d>170)return Math.exp(ln_R_d(d));return Math.pow(Math.PI,d/2)/(2*d*d*lanczosGamma(d/2));}
+  function ln_R_d(d){const hD=d/2;const lg=(hD-0.5)*Math.log(hD)-hD+0.5*Math.log(2*Math.PI);return hD*Math.log(Math.PI)-Math.log(2)-2*Math.log(d)-lg;}
+  function gegenbauer(n,alpha,x){
+    if(n===0)return 1;if(n===1)return 2*alpha*x;
+    let c0=1,c1=2*alpha*x;
+    for(let k=1;k<n;k++){const c2=(2*(k+alpha)*x*c1-(k+2*alpha-1)*c0)/(k+1);c0=c1;c1=c2;}
+    return c1;
+  }
+  function ndDegeneracy(l,d){
+    if(l===0)return 1;let r=1;
+    for(let i=1;i<d-1;i++)r*=(l+i)/i;
+    return Math.round((2*l+d-2)/(l+d-2)*r);
+  }
+  // DGK辅助函数
+  function legendre(l,m,x){
+    x=Math.max(-1,Math.min(1,x));const am=Math.abs(m);let pmm=1;
+    if(am>0){const s=Math.sqrt((1-x)*(1+x));let f=1;for(let i=1;i<=am;i++){pmm*=(-f)*s;f+=2;}}
+    if(l===am)return pmm;
+    let pmmp1=x*(2*am+1)*pmm;if(l===am+1)return pmmp1;
+    let pl=pmmp1,plm1=pmm;
+    for(let k=am+1;k<l;k++){const pn=((2*k+1)*x*pl-(k+am)*plm1)/(k-am+1);plm1=pl;pl=pn;}
+    return pl;
+  }
+  function factorial(n){let r=1;for(let i=2;i<=n;i++)r*=i;return r;}
+  function realSH(l,m,theta,phi){
+    const am=Math.abs(m);const norm=Math.sqrt((2*l+1)/(4*Math.PI)*factorial(l-am)/factorial(l+am));
+    const P=legendre(l,am,Math.cos(theta));
+    const ang=(m>0)?Math.sqrt(2)*Math.cos(am*phi):(m===0)?1.0:Math.sqrt(2)*Math.sin(am*phi);
+    return norm*P*ang;
+  }
+  function hslToRgb(h,s,l){
+    let r,g,b;
+    if(s===0){r=g=b=l;}else{
+      const hue2rgb=(p,q,t)=>{if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<1/2)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;};
+      const q=l<0.5?l*(1+s):l+s-l*s;const p=2*l-q;
+      r=hue2rgb(p,q,h+1/3);g=hue2rgb(p,q,h);b=hue2rgb(p,q,h-1/3);
+    }
+    return[r,g,b];
+  }
+  function colorMap(t){
+    t=Math.min(1,Math.max(0,t));return hslToRgb(t,0.7,0.5);
+  }
+
+  // === DGK核心: 3D→D维嵌入 + 多平面旋转 ===
+  function ndEmbed(x3d,y3d,z3d,D){
+    const maxD=Math.min(D,100);
+    const p=new Float64Array(D);
+    const r=Math.sqrt(x3d*x3d+y3d*y3d+z3d*z3d);
+    if(r<1e-12){p[0]=1;return p;}
+    p[0]=x3d/r;p[1]=y3d/r;p[2]=z3d/r;
+    const theta1=Math.acos(Math.max(-1,Math.min(1,p[2])));
+    let sinProd=Math.sin(theta1);
+    for(let d=3;d<maxD;d++){
+      const angle=2*Math.PI*(0.5+0.5*Math.sin(d*1.618034+theta1*0.3));
+      p[d]=sinProd*Math.cos(angle);
+      sinProd*=Math.sin(angle);
+    }
+    let nrm=0;for(let d=0;d<maxD;d++)nrm+=p[d]*p[d];
+    nrm=Math.sqrt(nrm);for(let d=0;d<maxD;d++)p[d]/=nrm;
+    return p;
+  }
+  function rotateND(coords,i,j,angle){
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const xi=coords[i],xj=coords[j];
+    coords[i]=c*xi-s*xj;coords[j]=s*xi+c*xj;
+  }
+  function rotateND_multi(coords,D,angles){
+    const planes=[[0,3],[1,4],[2,5],[0,6],[1,7],[3,8],[4,9],[5,10],[0,9],[2,7]];
+    for(let p=0;p<planes.length&&p<angles.length;p++){
+      if(planes[p][0]<D&&planes[p][1]<D)rotateND(coords,planes[p][0],planes[p][1],angles[p]);
+    }
+  }
+  // D维→3D投影（含高维分量注入）
+  // raw=true: 不归一化，保留高维信息（棍子/点云用，让点偏离3D球面）
+  // raw=false: 归一化到单位球（mesh表面用）
+  // noInject=true: 不注入高维分量(纯3D子空间投影)，让棍子长度纯粹反映3D分量占比
+  function ndProject3D(coords,D,hRot,tAnim,raw,noInject){
+    const hd=new Float64Array(coords);
+    const angles=[];
+    const numPlanes=Math.min(8,Math.floor(D/2));
+    for(let p=0;p<numPlanes;p++)angles.push(hRot*(1+p*0.15)+tAnim*(0.1+p*0.02*(D/32)));
+    rotateND_multi(hd,D,angles);
+    let px=hd[0]||0,py=hd[1]||0,pz=hd[2]||0;
+    if(!noInject){
+      if(D>20){px+=0.45*hd[3]+0.28*hd[6]+0.12*hd[9];py+=0.45*hd[4]+0.28*hd[7]+0.12*hd[10];pz+=0.45*hd[5]+0.28*hd[8]+0.12*hd[11];}
+      else if(D>15){px+=0.35*hd[3]+0.18*hd[6];py+=0.35*hd[4]+0.18*hd[7];pz+=0.35*hd[5]+0.18*hd[8];}
+      else if(D>7){px+=0.25*hd[3]+0.1*hd[5];py+=0.25*hd[4]+0.1*hd[6];pz+=0.15*hd[5];}
+      else if(D>3){px+=0.2*hd[3];py+=0.2*hd[3];pz+=0.15*hd[3];}
+    }
+    if(!raw){
+      const pn=Math.sqrt(px*px+py*py+pz*pz);
+      if(pn>1e-6){px/=pn;py/=pn;pz/=pn;}
+    }
+    // NaN/Inf防御
+    if(!isFinite(px))px=0;if(!isFinite(py))py=0;if(!isFinite(pz))pz=0;
+    return{x:px,y:py,z:pz};
+  }
+  // 高维分量幅值（用于棍子着色，反映"垂直于3D子空间"的高维信息）
+  function hdMagnitude(coords,D){
+    let s=0;for(let d=3;d<D;d++)s+=coords[d]*coords[d];
+    return Math.sqrt(s);
+  }
+
+  const thresholds={3:1.20,4:1.09,5:1.07,6:0.87,7:0.77,8:0.68,10:0.56,20:0.35,50:0.12,100:0.05};
+  function getThreshold(d){
+    if(thresholds[d]!==undefined)return thresholds[d];
+    if(d<=2)return 1.30;if(d<=10)return 1.09-0.06*(d-4);
+    return 0.56*Math.exp(-0.03*(d-10));
+  }
+
+  // ============================================================
+  // N维方向生成器 — 真正的D维向量
+  // ============================================================
+  function ndRandom(D){
+    const p=new Float64Array(D);let n2=0;
+    for(let d=0;d<D;d++){const u1=Math.random(),u2=Math.random();const r=Math.sqrt(-2*Math.log(u1+1e-30));const t=2*Math.PI*u2;p[d]=r*Math.cos(t);n2+=p[d]*p[d];}
+    const n=Math.sqrt(n2);for(let d=0;d<D;d++)p[d]/=n;
+    return p;
+  }
+  function genBrush(N,D){
+    const dirs=[];
+    for(let i=0;i<N;i++){
+      const p=new Float64Array(D);let n2=0;
+      for(let d=0;d<D-1;d++){const u1=Math.random(),u2=Math.random();const r=Math.sqrt(-2*Math.log(u1+1e-30));const t=2*Math.PI*u2;p[d]=r*Math.cos(t);n2+=p[d]*p[d];}
+      p[D-1]=0.02*(Math.random()-0.5);n2+=p[D-1]*p[D-1];
+      const n=Math.sqrt(n2);for(let d=0;d<D;d++)p[d]/=n;
+      dirs.push(p);
+    }
+    return dirs;
+  }
+  function genTorus(N,D){
+    const dirs=[];const k=Math.floor(D/2);const r=1/Math.sqrt(k);
+    for(let i=0;i<N;i++){
+      const p=new Float64Array(D);let n2=0;
+      for(let j=0;j<k;j++){const phi=Math.random()*2*Math.PI;p[2*j]=r*Math.cos(phi);p[2*j+1]=r*Math.sin(phi);n2+=p[2*j]*p[2*j]+p[2*j+1]*p[2*j+1];}
+      if(D%2===1)p[D-1]=0;
+      const n=Math.sqrt(n2);for(let d=0;d<D;d++)p[d]/=n;
+      dirs.push(p);
+    }
+    return dirs;
+  }
+  function genUniform(N,D){
+    const dirs=[];for(let i=0;i<N;i++)dirs.push(ndRandom(D));return dirs;
+  }
+  function genMulti(N,D){
+    const dirs=[];const nB=Math.min(4,D);const pB=Math.floor(N/nB);
+    for(let b=0;b<nB;b++){
+      const axis=b%D;
+      for(let i=0;i<pB;i++){
+        const p=new Float64Array(D);let n2=0;
+        for(let d=0;d<D;d++){
+          if(d===axis){p[d]=0.02*(Math.random()-0.5);}
+          else{const u1=Math.random(),u2=Math.random();const r=Math.sqrt(-2*Math.log(u1+1e-30));const t=2*Math.PI*u2;p[d]=r*Math.cos(t);}
+          n2+=p[d]*p[d];
+        }
+        const n=Math.sqrt(n2);for(let d=0;d<D;d++)p[d]/=n;
+        dirs.push(p);
+      }
+    }
+    while(dirs.length<N)dirs.push(ndRandom(D));
+    return dirs.slice(0,N);
+  }
+
+  // ============================================================
+  // SO(D) 旋转投影引擎
+  // ============================================================
+  function initProjAxes(D){
+    const a=[new Float64Array(D),new Float64Array(D),new Float64Array(D)];
+    if(D>=1)a[0][0]=1;if(D>=2)a[1][1]=1;if(D>=3)a[2][2]=1;
+    return a;
+  }
+  function rotateProjAxes(axes,D,lo,mid,hi){
+    const rotD=Math.min(D,30);
+    for(let p=0;p<rotD;p++)for(let q=p+1;q<rotD;q++){
+      let ang;
+      if(q<=5)ang=lo*(1-(p+q)/10);
+      else if(p<=15)ang=mid*(1-(p+q-10)/30);
+      else ang=hi*(1-(p+q-30)/60);
+      if(Math.abs(ang)<1e-10)continue;
+      const c=Math.cos(ang),s=Math.sin(ang);
+      for(let a=0;a<3;a++){const vi=axes[a][p],vj=axes[a][q];axes[a][p]=c*vi-s*vj;axes[a][q]=s*vi+c*vj;}
+    }
+  }
+  function project3D(dir,axes){
+    let px=0,py=0,pz=0;const D=dir.length;
+    for(let d=0;d<D;d++){px+=dir[d]*axes[0][d];py+=dir[d]*axes[1][d];pz+=dir[d]*axes[2][d];}
+    const pn=Math.sqrt(px*px+py*py+pz*pz);
+    if(pn>1e-12){px/=pn;py/=pn;pz/=pn;}
+    return{x:px,y:py,z:pz};
+  }
+
+  // ============================================================
+  // N维谱分析 — Gegenbauer多项式
+  // ============================================================
+  function ndDot(a,b){let s=0;const n=Math.min(a.length,b.length);for(let d=0;d<n;d++)s+=a[d]*b[d];return s;}
+  function specEntropyND(dirs,D){
+    const L=6;const alpha=(D-2)/2;const N=dirs.length;
+    const ener=new Array(L+1).fill(0);
+    const pairs=Math.min(N*N,100000);
+    const mom=new Array(L+1).fill(0);let cnt=0;
+    for(let p=0;p<pairs;p++){
+      const i=Math.floor(Math.random()*N),j=Math.floor(Math.random()*N);
+      if(i===j)continue;
+      let dot=ndDot(dirs[i],dirs[j]);dot=Math.max(-1,Math.min(1,dot));
+      for(let l=0;l<=L;l++){const gl=gegenbauer(l,alpha,dot);const g0=gegenbauer(l,alpha,1);mom[l]+=gl/g0;}
+      cnt++;
+    }
+    for(let l=0;l<=L;l++)ener[l]=Math.abs(mom[l]/cnt);
+    let total=0;for(let l=0;l<=L;l++)total+=ener[l]*ndDegeneracy(l,D);
+    let H=0;for(let l=0;l<=L;l++){const p=ener[l]*ndDegeneracy(l,D)/(total+1e-30);if(p>1e-10)H-=p*Math.log(p);}
+    return{H:H/Math.log(L+1),energies:ener};
+  }
+  function maxGapND(dirs,D){
+    const N=dirs.length,T=Math.min(80,N);let mg=0;
+    for(let t=0;t<T;t++){
+      const td=ndRandom(D);let md=Infinity;
+      for(let i=0;i<N;i++){const dot=ndDot(dirs[i],td);const di=Math.acos(Math.max(-1,Math.min(1,dot)));if(di<md)md=di;}
+      if(md>mg)mg=md;
+    }
+    return mg;
+  }
+  function jointEntropyND(dirs,D){
+    const N=dirs.length,B=8;const h=new Float32Array(B*B);
+    for(let i=0;i<N;i++){
+      const d0=Math.abs(dirs[i][0%D]),d1=D>1?Math.abs(dirs[i][1%D]):0;
+      const ti=Math.min(B-1,Math.floor(d0*B)),pi=Math.min(B-1,Math.floor(d1*B));
+      h[ti*B+pi]++;
+    }
+    let H=0;for(let i=0;i<B*B;i++){if(h[i]>0){const p=h[i]/N;H-=p*Math.log(p);}}
+    return H;
+  }
+  function tripleProdND(dirs,D){
+    const N=dirs.length;const m=new Float64Array(D);
+    for(let i=0;i<N;i++)for(let d=0;d<D;d++)m[d]+=dirs[i][d];
+    for(let d=0;d<D;d++)m[d]/=N;
+    const cov=new Float64Array(D*D);
+    for(let i=0;i<N;i++)for(let a=0;a<D;a++)for(let b=0;b<D;b++)cov[a*D+b]+=(dirs[i][a]-m[a])*(dirs[i][b]-m[b]);
+    for(let i=0;i<D*D;i++)cov[i]/=N;
+    if(D<3)return 0;
+    const det=cov[0]*(cov[1*D+1]*cov[2*D+2]-cov[1*D+2]*cov[2*D+1])-cov[0*D+1]*(cov[0*D+1]*cov[2*D+2]-cov[0*D+2]*cov[2*D+1])+cov[0*D+2]*(cov[0*D+1]*cov[1*D+2]-cov[0*D+2]*cov[1*D+1]);
+    return det/(Math.PI/9+1e-10);
+  }
+  function computeNuTheta(dirs,D){
+    const N=dirs.length;const maxP=Math.min(N*N,300000);const ths=[];
+    for(let p=0;p<maxP;p++){
+      const i=Math.floor(Math.random()*N),j=Math.floor(Math.random()*N);
+      if(i===j)continue;
+      let dot=ndDot(dirs[i],dirs[j]);dot=Math.max(-1,Math.min(1,dot));
+      const th=Math.acos(dot);if(th>0&&th<Math.PI)ths.push(th);
+    }
+    const nB=35;const lMin=Math.log(0.001),lMax=Math.log(Math.PI);
+    const bins=[];for(let i=0;i<=nB;i++)bins.push(Math.exp(lMin+(lMax-lMin)*i/nB));
+    const counts=new Array(nB).fill(0);
+    for(const th of ths){let lo=0,hi=nB;while(lo<hi){const m=(lo+hi)>>1;if(th<bins[m])hi=m;else lo=m+1;}if(lo>0&&lo<=nB)counts[lo-1]++;}
+    const centers=[],dens=[];let tot=0;for(let i=0;i<nB;i++)tot+=counts[i];
+    for(let i=0;i<nB;i++){centers.push(0.5*(bins[i]+bins[i+1]));const w=bins[i+1]-bins[i];dens.push(tot>0?counts[i]/(w*tot):0);}
+    let slope=D-2,eps=0,vc=0,sx=0,sy=0,sxy=0,sx2=0;
+    for(let i=0;i<nB;i++){
+      if(centers[i]>0.01&&centers[i]<0.3&&dens[i]>0){
+        const lx=Math.log(centers[i]),ly=Math.log(dens[i]);
+        sx+=lx;sy+=ly;sxy+=lx*ly;sx2+=lx*lx;vc++;
+      }
+    }
+    if(vc>2){slope=(vc*sxy-sx*sy)/(vc*sx2-sx*sx);eps=slope-(D-2);}
+    return{centers,dens,slope,eps};
+  }
+  function computeBeta(dirs,D){
+    const L=8;const r=specEntropyND(dirs,D);const en=r.energies;
+    let vc=0,sx=0,sy=0,sxy=0,sx2=0;
+    for(let l=2;l<=Math.min(L,en.length-1);l++){
+      if(en[l]>1e-10){const lx=Math.log(l),ly=Math.log(en[l]+1e-30);sx+=lx;sy+=ly;sxy+=lx*ly;sx2+=lx*lx;vc++;}
+    }
+    if(vc>2)return{beta:-(vc*sxy-sx*sy)/(vc*sx2-sx*sx),energies:en};
+    return{beta:0,energies:en};
+  }
+
+  // ============================================================
+  // 图表渲染
+  // ============================================================
+  function renderBars(en){
+    const L=Math.min(7,en.length-1);barChart.innerHTML='';
+    const m=Math.max(...en.slice(0,L+1),0.001)+0.1;
+    const cs=['#6c5ce7','#00b894','#fd79a8','#e17055','#74b9ff','#00cec9','#fab1a0','#a29bfe'];
+    for(let l=0;l<=L;l++){
+      const col=document.createElement('div');col.className='bar-col';
+      const f=document.createElement('div');f.className='bar-fill';
+      f.style.height=(en[l]/m*100)+'%';f.style.background=cs[l%cs.length];
+      const lb=document.createElement('div');lb.className='bar-lbl';
+      lb.textContent='l='+l;lb.style.color=cs[l%cs.length];
+      col.appendChild(f);col.appendChild(lb);barChart.appendChild(col);
+    }
+  }
+
+  function renderPhase(nu){
+    if(!phaseCanvas||!phaseWrap)return;
+    const r=phaseWrap.getBoundingClientRect();const w=r.width||300,h=r.height||100;
+    phaseCanvas.width=w*2;phaseCanvas.height=h*2;
+    phaseCanvas.style.width=w+'px';phaseCanvas.style.height=h+'px';
+    const ctx=phaseCanvas.getContext('2d');ctx.scale(2,2);
+    ctx.fillStyle='#f0f0f6';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#ccc';ctx.lineWidth=0.5;ctx.beginPath();
+    ctx.moveTo(25,5);ctx.lineTo(25,h-15);ctx.lineTo(w-5,h-15);ctx.stroke();
+    const{centers,dens,slope}=nu;const nB=centers.length;
+    let md=0;for(let i=0;i<nB;i++)if(dens[i]>md)md=dens[i];md*=1.1;
+    const lMin=Math.log(0.001),lMax=Math.log(Math.PI);
+    ctx.strokeStyle='#6c5ce7';ctx.lineWidth=1.5;ctx.beginPath();
+    let started=false;
+    for(let i=0;i<nB;i++){
+      if(dens[i]<=0)continue;
+      const lx=Math.log(centers[i]);
+      const x=25+(lx-lMin)/(lMax-lMin)*(w-30);
+      const y=h-15-dens[i]/md*(h-20);
+      if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    // 理论参考线
+    const expSlope=currentDim-2;
+    ctx.strokeStyle='#FF3B30';ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.beginPath();
+    const x0=25+(Math.log(0.01)-lMin)/(lMax-lMin)*(w-30);
+    const x1=25+(Math.log(0.3)-lMin)/(lMax-lMin)*(w-30);
+    const yRef=h-15-md*0.3/md*(h-20);
+    ctx.moveTo(x0,yRef-15);ctx.lineTo(x1,yRef-15+expSlope*8);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='#86868B';ctx.font='8px monospace';
+    ctx.fillText('log θ',w-30,h-3);ctx.fillText('ν(θ)',3,10);
+    if(nuAlphaEl)nuAlphaEl.textContent=slope.toFixed(2);
+  }
+
+  function renderParallel(dirs){
+    if(!parallelCanvas||!parallelWrap)return;
+    const r=parallelWrap.getBoundingClientRect();const w=r.width||300,h=80;
+    parallelCanvas.width=w*2;parallelCanvas.height=h*2;
+    parallelCanvas.style.width=w+'px';parallelCanvas.style.height=h+'px';
+    const ctx=parallelCanvas.getContext('2d');ctx.scale(2,2);
+    ctx.fillStyle='#f0f0f6';ctx.fillRect(0,0,w,h);
+    const D=currentDim,dD=Math.min(D,15),N=Math.min(dirs.length,150);
+    const pL=20,pR=10,pT=5,pB=12;const pW=w-pL-pR,pH=h-pT-pB;
+    const sp=dD>1?pW/(dD-1):0;
+    ctx.strokeStyle='rgba(0,0,0,0.15)';ctx.lineWidth=0.5;
+    for(let d=0;d<dD;d++){
+      const x=pL+d*sp;ctx.beginPath();ctx.moveTo(x,pT);ctx.lineTo(x,pT+pH);ctx.stroke();
+      ctx.fillStyle='#86868B';ctx.font='7px monospace';ctx.textAlign='center';ctx.fillText('x'+d,x,pT+pH+8);
+    }
+    const aCols=['#FF3B30','#34C759','#007AFF','#FF9500','#AF52DE','#FF2D55','#5AC8FA','#FFCC00','#FF6B6B','#4ECDC4','#95E1D3','#F38181','#AA96DA','#FCBAD3','#FFFFD2'];
+    for(let i=0;i<N;i+=2){
+      ctx.strokeStyle='rgba(108,92,231,0.15)';ctx.lineWidth=0.6;ctx.beginPath();
+      for(let d=0;d<dD;d++){
+        const x=pL+d*sp;const v=dirs[i][d];const y=pT+pH/2-v*pH/2;
+        if(d===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    ctx.textAlign='left';
+  }
+
+  function renderBeta(betaRes){
+    if(!betaCanvas||!betaWrap)return;
+    const r=betaWrap.getBoundingClientRect();const w=r.width||300,h=90;
+    betaCanvas.width=w*2;betaCanvas.height=h*2;
+    betaCanvas.style.width=w+'px';betaCanvas.style.height=h+'px';
+    const ctx=betaCanvas.getContext('2d');ctx.scale(2,2);
+    ctx.fillStyle='#f0f0f6';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#ccc';ctx.lineWidth=0.5;ctx.beginPath();
+    ctx.moveTo(30,5);ctx.lineTo(30,h-15);ctx.lineTo(w-5,h-15);ctx.stroke();
+    const{beta,energies}=betaRes;const L=Math.min(8,energies.length-1);
+    let mxE=-Infinity,mnE=Infinity;
+    for(let l=1;l<=L;l++){if(energies[l]>1e-15){const le=Math.log(energies[l]);if(le>mxE)mxE=le;if(le<mnE)mnE=le;}}
+    const rng=mxE-mnE+1;mnE-=0.5;mxE+=0.5;
+    // β=5/2参考线
+    ctx.strokeStyle='#FF3B30';ctx.lineWidth=1.5;ctx.setLineDash([4,3]);ctx.beginPath();
+    const x1=30,y1=h-15-(Math.log(energies[1]||0.1)-mnE)/rng*(h-20);
+    const xEnd=30+(L-1)/(L-1)*(w-35),yEnd=y1-2.5*(xEnd-x1)*0.25;
+    ctx.moveTo(x1,y1);ctx.lineTo(xEnd,yEnd);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='#FF3B30';ctx.font='8px monospace';ctx.fillText('β=5/2',xEnd-25,yEnd-4);
+    // 实测点
+    ctx.fillStyle='#6c5ce7';
+    for(let l=1;l<=L;l++){
+      if(energies[l]<=1e-15)continue;
+      const x=30+(l-1)/(L-1)*(w-35);
+      const y=h-15-(Math.log(energies[l])-mnE)/rng*(h-20);
+      ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();
+    }
+    ctx.fillStyle='#86868B';ctx.font='8px monospace';
+    ctx.fillText('log(l)',w-35,h-3);ctx.fillText('log(E_l)',3,10);
+    ctx.fillStyle='#6c5ce7';ctx.font='bold 9px monospace';
+    ctx.fillText('β='+beta.toFixed(2),w-60,h-3);
+  }
+
+  // ============================================================
+  // Three.js 场景
+  // ============================================================
+  function initScene(){
+    if(!wrap)return;
+    const rect=wrap.getBoundingClientRect();const w=rect.width||600,h=rect.height||420;
+    scene=new THREE.Scene();
+    camera=new THREE.PerspectiveCamera(45,w/h,0.1,100);
+    camera.position.set(3.5,2.5,6);camera.lookAt(0,0,0);
+    renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
+    renderer.setSize(w,h);renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+    renderer.setClearColor(0xf5f5f8,1);wrap.appendChild(renderer.domElement);
+    const al=new THREE.AmbientLight(0x8888cc);scene.add(al);
+    const dl=new THREE.DirectionalLight(0xffffff,0.8);dl.position.set(5,10,7);scene.add(dl);
+    const dl2=new THREE.DirectionalLight(0x6c5ce7,0.2);dl2.position.set(-5,-5,5);scene.add(dl2);
+    // 参考线球: 半径=2.0匹配棍子scale, 极淡wireframe仅作尺度参考
+    const geo=new THREE.SphereGeometry(2.0,24,16);
+    const mat=new THREE.MeshBasicMaterial({color:0x6c5ce7,wireframe:true,transparent:true,opacity:0.12});
+    sphere=new THREE.Mesh(geo,mat);scene.add(sphere);
+    let isDragging=false,px=0,py=0;const rX={v:0},rY={v:0};
+    renderer.domElement.addEventListener('mousedown',e=>{isDragging=true;px=e.clientX;py=e.clientY;});
+    window.addEventListener('mousemove',e=>{if(!isDragging)return;rY.v+=(e.clientX-px)*0.01;rX.v+=(e.clientY-py)*0.01;px=e.clientX;py=e.clientY;});
+    window.addEventListener('mouseup',()=>{isDragging=false;});
+    renderer.domElement.addEventListener('wheel',e=>{const z=camera.position.z;const nz=Math.max(3,Math.min(12,z+e.deltaY*0.01));camera.position.set(3.5*nz/6,2.5*nz/6,nz);camera.lookAt(0,0,0);});
+    animId=setInterval(()=>{
+      if(!isDragging)rY.v+=0.003;
+      const g=new THREE.Group();g.rotation.x=rX.v;g.rotation.y=rY.v;
+      if(sphere)sphere.quaternion.copy(g.quaternion);
+      if(points)points.quaternion.copy(g.quaternion);
+      sticks.forEach(s=>{if(s.parent)s.quaternion.copy(g.quaternion);});
+      axisLines.forEach(s=>{if(s.parent)s.quaternion.copy(g.quaternion);});
+      // SO(D)自动旋转
+      if(ndAutoRotate&&ndDirs){
+        animTime+=animSpd*0.01;
+        if(ndMode!=='default'){
+          // N维模式: 需要重新渲染整个场景（mesh变形）
+          if(animTime%(animSpd>0.3?3:6)<0.02)renderScene(ndDirs,currentView);
+        } else {
+          // default模式: 点云/棍子也用ndProject3D，需要重新渲染
+          if(animTime%(animSpd>0.3?2:4)<0.02)renderScene(ndDirs,currentView);
+        }
+      }
+      camera.lookAt(0,0,0);
+      renderer.render(scene,camera);
+    },16);
+  }
+
+  function reprojectPoints(){
+    if(!ndDirs||!projAxes)return;
+    const N=ndDirs.length;
+    if(points){
+      const pos=points.geometry.attributes.position.array;
+      for(let i=0;i<N;i++){const p=project3D(ndDirs[i],projAxes);pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;}
+      points.geometry.attributes.position.needsUpdate=true;
+    }
+    sticks.forEach(s=>{
+      if(s.geometry){
+        const pos=s.geometry.attributes.position.array;
+        const nStk=N;
+        for(let i=0;i<nStk;i++){const p=project3D(ndDirs[i],projAxes);pos[i*6+3]=p.x;pos[i*6+4]=p.y;pos[i*6+5]=p.z;}
+        s.geometry.attributes.position.needsUpdate=true;
+      }
+    });
+    // 更新坐标轴
+    axisLines.forEach((line,idx)=>{
+      if(idx>=Math.min(currentDim,10))return;
+      const dir=new Float64Array(currentDim);dir[idx]=1;
+      const p=project3D(dir,projAxes);
+      const pos=line.geometry.attributes.position.array;
+      pos[3]=p.x*1.4;pos[4]=p.y*1.4;pos[5]=p.z*1.4;
+      line.geometry.attributes.position.needsUpdate=true;
+    });
+  }
+
+  let manifoldMesh=null;
+  function renderScene(dirs,view){
+    if(!scene)initScene();
+    // Clear old
+    sticks.forEach(s=>{if(s.parent)scene.remove(s);if(s.geometry)s.geometry.dispose();if(s.material)s.material.dispose();});
+    sticks=[];axisLines.forEach(s=>{if(s.parent)scene.remove(s);if(s.geometry)s.geometry.dispose();if(s.material)s.material.dispose();});
+    axisLines=[];
+    if(points){scene.remove(points);points.geometry.dispose();points.material.dispose();points=null;}
+    if(manifoldMesh){scene.remove(manifoldMesh);manifoldMesh.geometry.dispose();manifoldMesh.material.dispose();manifoldMesh=null;}
+    // 参考线球(极淡wireframe) — 仅作尺度参考, 不画N维球mesh
+    // DeepSeek风格: 纯3D投影点云/棍子, 让配置差异直接体现
+    sphere.visible=ndShowSphere;
+
+    if(ndMode==='probe'){renderProbe(dirs);fallback.style.display='none';exposeDebugState(dirs,view);return;}
+    if(ndMode==='section'){renderSection(dirs);fallback.style.display='none';exposeDebugState(dirs,view);return;}
+
+    // === 默认模式: 纯3D投影(DeepSeek风格) ===
+    // 不画N维超球面mesh, 让点云分布本身反映高维结构
+    if(view==='stick'){renderHypersphereTube(dirs);fallback.style.display='none';exposeDebugState(dirs,view);return;}
+    renderPurePointCloud(dirs);
+    fallback.style.display='none';
+    exposeDebugState(dirs,view);
+  }
+
+  // 调试钩子: 暴露场景状态到window.kakeyaState便于诊断
+  function exposeDebugState(dirs,view){
+    try{
+      const stats={
+        D:currentDim,view:view,cfg:currentCfg,
+        dirsLen:dirs?dirs.length:0,
+        sceneChildren:scene?scene.children.length:0,
+        manifoldMesh:manifoldMesh?{
+          verts:manifoldMesh.geometry.attributes.position?manifoldMesh.geometry.attributes.position.count:0,
+          faces:manifoldMesh.geometry.index?manifoldMesh.geometry.index.count/3:0
+        }:null,
+        points:points?points.geometry.attributes.position.count:0,
+        sticks:sticks.length,
+        cameraPos:camera?`${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)}`:'none',
+        animTime:animTime.toFixed(2)
+      };
+      window.kakeyaState=stats;
+      // 暴露原始几何数据到全局,便于自动化测试验证棍长/点云分布
+      window._kakeyaPoints=points;
+      window._kakeyaSticks=sticks;
+      window._kakeyaDirs=dirs;
+    }catch(e){window.kakeyaState={error:e.message};}
+  }
+
+  // ============================================================
+  // 纯3D投影点云 (DeepSeek风格 + DGK高维旋转)
+  // 关键: 取方向向量前3维 + 高维旋转切换子空间 + 微小扰动
+  // - 超平面刷 D=4: v[3]≈0, 前3维集中 → 投影呈赤道圆盘
+  // - 超平面刷 D=50: 能量分散到49维, 前3维占比小 → 投影呈密集球心团
+  // - 均匀分布: 各向同性 → 投影填满3D球
+  // - Clifford环面: 周期结构 → 投影呈环状
+  // ============================================================
+  function renderPurePointCloud(dirs){
+    const D=currentDim;
+    const hRot=parseFloat(document.getElementById('nd-rot-low').value)*Math.PI/180+0.3;
+    const tAnim=animTime;
+    const N=Math.min(dirs.length,1500);
+    const pos=new Float32Array(N*3);
+    const col=new Float32Array(N*3);
+    const scale=2.0; // 与参考线球半径匹配
+    for(let i=0;i<N;i++){
+      // ndProject3D: 高维旋转后取前3维(noInject=true纯3D子空间, raw=true不归一化)
+      const p=ndProject3D(dirs[i],D,hRot,tAnim,true,true);
+      // 计算前3维长度
+      let r3=Math.sqrt(p.x*p.x+p.y*p.y+p.z*p.z);
+      // DeepSeek风格: 加微小扰动体现高维残余
+      const extra=(D>3)?0.06*(Math.random()-0.5):0;
+      // 归一化到单位球(让所有点都在球面上, 但球面位置反映前3维方向)
+      // 关键: 不归一化则点云呈球心团(D大时), 归一化则呈球面壳
+      // 论文要求: 方向集都在S^(d-1)上, 但3D投影后应在3D球内(因为前3维长度<1)
+      // 所以保留r3作为半径, 不归一化 → D越大点云越集中在球心
+      const px=(p.x+extra*0.3)*scale;
+      const py=(p.y+extra*0.3)*scale;
+      const pz=(p.z+extra*0.3)*scale;
+      pos[i*3]=px;pos[i*3+1]=py;pos[i*3+2]=pz;
+      // 着色: hdMag(高维分量幅值) — 高维分量越大颜色越冷(蓝)
+      const hdMag=hdMagnitude(dirs[i],D);
+      const hue=Math.min(0.78,0.55+hdMag*0.3);
+      const rgb=hslToRgb(hue,0.85,0.58);
+      col[i*3]=rgb[0];col[i*3+1]=rgb[1];col[i*3+2]=rgb[2];
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    const mat=new THREE.PointsMaterial({size:0.05,vertexColors:true,transparent:true,opacity:0.9,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false});
+    points=new THREE.Points(geo,mat);scene.add(points);
+  }
+
+  // ============================================================
+  // N维超球面mesh — 借鉴DGK buildHypersphere + 正确网格拓扑
+  // 关键修复: 不同维度用不同网格拓扑(环面/Torus Knot/多层球壳等)
+  // 而不是原来所有维度都用同一"伪面片"索引导致都像凹凸球
+  // isFrame=true: 作为棍子模式的底色(更透明, 不画点云)
+  // ============================================================
+  function renderHypersphereMesh(dirs,isFrame){
+    const D=currentDim;
+    const hRot=parseFloat(document.getElementById('nd-rot-low').value)*Math.PI/180+0.3;
+    const tAnim=animTime;
+    const L=3;
+    const coeffs=new Float64Array((L+1)*(L+1));
+    for(let l=0;l<=L;l++)for(let m=-l;m<=l;m++){
+      const idx=l*(l+1)+m;
+      coeffs[idx]=(Math.random()-0.5)*0.5*Math.pow(0.8,l)*(1+0.2*Math.sin(tAnim+l*0.5));
+    }
+    coeffs[0]=Math.abs(coeffs[0])+0.5;
+
+    const positions=[],colors=[],indices=[];
+    // 球谐调制半径(用于表面凹凸)
+    function shRadius(theta,phi,scale){
+      let r=1.0;
+      for(let l=0;l<=L;l++)for(let m=-l;m<=l;m++)r+=coeffs[l*(l+1)+m]*realSH(l,m,theta,phi)*scale;
+      return Math.max(r,0.1);
+    }
+    function pushVertex(x,y,z,r,g,b){
+      positions.push(x,y,z);colors.push(r,g,b);
+      return positions.length/3-1;
+    }
+    function pushTri(a,b,c){indices.push(a,b,c);}
+
+    if(D<=3){
+      // === 标准球面: 经纬度网格 Nu×Nv, 外径=2.0 ===
+      const Nu=24,Nv=16;
+      const targetR=2.0;
+      for(let i=0;i<=Nu;i++){
+        const u=Math.PI*i/Nu;
+        for(let j=0;j<=Nv;j++){
+          const v=2*Math.PI*j/Nv;
+          const r=shRadius(u,v,0.15)*targetR;
+          const x=r*Math.sin(u)*Math.cos(v);
+          const y=r*Math.cos(u);
+          const z=r*Math.sin(u)*Math.sin(v);
+          const t=(r/targetR-0.7)/1.0;
+          const rgb=colorMap(Math.min(1,Math.max(0,t)));
+          pushVertex(x,y,z,rgb[0],rgb[1],rgb[2]);
+        }
+      }
+      for(let i=0;i<Nu;i++)for(let j=0;j<Nv;j++){
+        const a=i*(Nv+1)+j,b=a+1,c=(i+1)*(Nv+1)+j,d=c+1;
+        pushTri(a,b,c);pushTri(b,d,c);
+      }
+    } else if(D===4){
+      // === Clifford环面 S¹×S¹: 明显的甜甜圈, 外径=2.0 ===
+      const Nu=32,Nv=16;
+      const R=1.5,a=0.5; // 主半径+管半径 → 外径2.0
+      for(let i=0;i<=Nu;i++){
+        const u=2*Math.PI*i/Nu;
+        for(let j=0;j<=Nv;j++){
+          const v=2*Math.PI*j/Nv;
+          const rMod=shRadius(u,v,0.08);
+          const aa=a*rMod;
+          const x=(R+aa*Math.cos(v))*Math.cos(u);
+          const y=(R+aa*Math.cos(v))*Math.sin(u);
+          const z=aa*Math.sin(v);
+          const t=(j/Nv+0.5*Math.sin(u*3+i*0.2))%1;
+          const rgb=colorMap(Math.min(1,Math.max(0,t)));
+          pushVertex(x,y,z,rgb[0],rgb[1],rgb[2]);
+        }
+      }
+      for(let i=0;i<Nu;i++)for(let j=0;j<Nv;j++){
+        const a2=i*(Nv+1)+j,b=a2+1,c=(i+1)*(Nv+1)+j,d=c+1;
+        pushTri(a2,b,c);pushTri(b,d,c);
+      }
+    } else if(D>=5&&D<=7){
+      // === (p,q) Torus Knot: 明显的纽结结构, 外径≈2.0 ===
+      const p=D,q=D+2;
+      const Nt=140,Ns=12;
+      const knotScale=0.6; // 放大让外径≈2.0 (Rk_max=3.3 * 0.6 ≈ 2.0)
+      for(let i=0;i<=Nt;i++){
+        const tk=2*Math.PI*i/Nt;
+        const Rk=Math.cos(q*tk)+2.3; // 范围[1.3,3.3]
+        const xk=Rk*Math.cos(p*tk),yk=Rk*Math.sin(p*tk),zk=-Math.sin(q*tk);
+        // 切向量(数值微分)
+        const dt=0.001;
+        const tk2=tk+dt;
+        const Rk2=Math.cos(q*tk2)+2.3;
+        const xk2=Rk2*Math.cos(p*tk2),yk2=Rk2*Math.sin(p*tk2),zk2=-Math.sin(q*tk2);
+        let tx=xk2-xk,ty=yk2-yk,tz=zk2-zk;
+        const tn=Math.sqrt(tx*tx+ty*ty+tz*tz);
+        if(tn>1e-6){tx/=tn;ty/=tn;tz/=tn;}
+        let nx=-ty,ny=tx,nz=0;
+        const nn=Math.sqrt(nx*nx+ny*ny+nz*nz);
+        if(nn>1e-6){nx/=nn;ny/=nn;nz/=nn;}
+        const bx=ty*nz-tz*ny,by=tz*nx-tx*nz,bz=tx*ny-ty*nx;
+        const theta=Math.acos(Math.max(-1,Math.min(1,yk/3.8)));
+        const phi_k=Math.atan2(zk,xk);
+        const tubeR=0.35*shRadius(theta,phi_k,0.05);
+        for(let j=0;j<=Ns;j++){
+          const ut=2*Math.PI*j/Ns;
+          const cu=Math.cos(ut),su=Math.sin(ut);
+          const x=xk+tubeR*(cu*nx+su*bx);
+          const y=yk+tubeR*(cu*ny+su*by);
+          const z=zk+tubeR*(cu*nz+su*bz);
+          const colT=(i/Nt+0.3*j/Ns)%1;
+          const rgb=colorMap(Math.min(1,Math.max(0,colT)));
+          pushVertex(x*knotScale,y*knotScale,z*knotScale,rgb[0],rgb[1],rgb[2]);
+        }
+      }
+      for(let i=0;i<Nt;i++)for(let j=0;j<Ns;j++){
+        const a2=i*(Ns+1)+j,b=a2+1,c=(i+1)*(Ns+1)+j,d=c+1;
+        pushTri(a2,b,c);pushTri(b,d,c);
+      }
+    } else if(D>=8&&D<=15){
+      // === 多层同心球壳: 明显的多层结构, 外径=2.0 ===
+      const layers=Math.max(2,Math.min(4,Math.floor(D/3))); // 减少层数避免太密
+      const Nu=20,Nv=14;
+      for(let layer=0;layer<layers;layer++){
+        const layerScale=0.7+(layer/(layers-1))*1.3; // 0.7~2.0
+        for(let i=0;i<=Nu;i++){
+          const u=Math.PI*i/Nu;
+          for(let j=0;j<=Nv;j++){
+            const v=2*Math.PI*j/Nv;
+            const r=layerScale*shRadius(u,v,0.06);
+            const x=r*Math.sin(u)*Math.cos(v);
+            const y=r*Math.cos(u);
+            const z=r*Math.sin(u)*Math.sin(v);
+            const rgb=colorMap(layer/(layers-1));
+            pushVertex(x,y,z,rgb[0],rgb[1],rgb[2]);
+          }
+        }
+      }
+      let baseIdx=0;
+      for(let layer=0;layer<layers;layer++){
+        for(let i=0;i<Nu;i++)for(let j=0;j<Nv;j++){
+          const a2=baseIdx+i*(Nv+1)+j,b=a2+1,c=baseIdx+(i+1)*(Nv+1)+j,d=c+1;
+          pushTri(a2,b,c);pushTri(b,d,c);
+        }
+        baseIdx+=(Nu+1)*(Nv+1);
+      }
+    } else if(D>=16&&D<=32){
+      // === 毛球: 球面 + 表面纤维毛刺, 外径=2.0 ===
+      const Nu=24,Nv=16;
+      const targetR=1.6; // 主球面半径
+      for(let i=0;i<=Nu;i++){
+        const u=Math.PI*i/Nu;
+        for(let j=0;j<=Nv;j++){
+          const v=2*Math.PI*j/Nv;
+          const x3d=Math.sin(u)*Math.cos(v),y3d=Math.cos(u),z3d=Math.sin(u)*Math.sin(v);
+          const hd=ndEmbed(x3d,y3d,z3d,D);
+          const angles=[];
+          for(let p=0;p<Math.min(8,Math.floor(D/2));p++)angles.push(hRot*(1+p*0.15)+tAnim*(0.1+p*0.02*(D/32)));
+          rotateND_multi(hd,D,angles);
+          let r=targetR;
+          r*=shRadius(u,v,0.08);
+          let px=hd[0],py=hd[1],pz=hd[2];
+          if(D>20){px+=0.4*hd[3]+0.25*hd[6];py+=0.4*hd[4]+0.25*hd[7];pz+=0.4*hd[5]+0.25*hd[8];}
+          else{px+=0.3*hd[3];py+=0.3*hd[4];pz+=0.3*hd[5];}
+          const pn=Math.sqrt(px*px+py*py+pz*pz);
+          if(pn>1e-6){px/=pn;py/=pn;pz/=pn;}
+          pushVertex(r*px,r*py,r*pz,0.5,0.4,0.9);
+        }
+      }
+      for(let i=0;i<Nu;i++)for(let j=0;j<Nv;j++){
+        const a2=i*(Nv+1)+j,b=a2+1,c=(i+1)*(Nv+1)+j,d=c+1;
+        pushTri(a2,b,c);pushTri(b,d,c);
+      }
+      // 纤维毛刺(向外延伸到外径2.0)
+      const fiberN=100;
+      const fiberBase=(Nu+1)*(Nv+1);
+      for(let k=0;k<fiberN;k++){
+        const theta=Math.acos(1-2*(k+0.5)/fiberN);
+        const phi=Math.PI*(1+Math.sqrt(5))*k;
+        const x3d=Math.sin(theta)*Math.cos(phi),y3d=Math.cos(theta),z3d=Math.sin(theta)*Math.sin(phi);
+        const hd=ndEmbed(x3d,y3d,z3d,D);
+        const angles=[];
+        for(let p=0;p<Math.min(8,Math.floor(D/2));p++)angles.push(hRot*(1+p*0.15)+tAnim*(0.1+p*0.02*(D/32)));
+        rotateND_multi(hd,D,angles);
+        let px=hd[0],py=hd[1],pz=hd[2];
+        if(D>20){px+=0.4*hd[3];py+=0.4*hd[4];pz+=0.4*hd[5];}
+        else{px+=0.3*hd[3];py+=0.3*hd[4];pz+=0.3*hd[5];}
+        const pn=Math.sqrt(px*px+py*py+pz*pz);
+        if(pn>1e-6){px/=pn;py/=pn;pz/=pn;}
+        const r0=targetR,r1=2.0; // 毛刺从主球面到外径2.0
+        const idxA=pushVertex(r0*px,r0*py,r0*pz,0.9,0.7,0.3);
+        const idxB=pushVertex(r1*px,r1*py,r1*pz,1.0,0.5,0.2);
+      }
+    } else {
+      // === D>32: 极限密度点云, 外径=2.0 ===
+      const N2=1800;
+      const targetR=2.0;
+      for(let i=0;i<N2;i++){
+        const theta=Math.acos(1-2*(i+0.5)/N2);
+        const phi=Math.PI*(1+Math.sqrt(5))*i;
+        const x3d=Math.sin(theta)*Math.cos(phi),y3d=Math.cos(theta),z3d=Math.sin(theta)*Math.sin(phi);
+        const hd=ndEmbed(x3d,y3d,z3d,D);
+        const angles=[];
+        for(let p=0;p<Math.min(12,Math.floor(D/3));p++)angles.push(hRot*(1+p*0.12)+tAnim*(0.05+p*0.015*(D/50)));
+        rotateND_multi(hd,D,angles);
+        let r=targetR*0.6;
+        r*=shRadius(theta,phi,0.05);
+        const mix=Math.min(0.6,0.1+D*0.005);
+        let px=hd[0],py=hd[1],pz=hd[2];
+        for(let ax=3;ax<Math.min(D,20);ax++){
+          const w_ax=mix*Math.sin(ax*0.5)/(ax);
+          px+=w_ax*hd[ax%D];py+=w_ax*hd[(ax+1)%D];pz+=w_ax*hd[(ax+2)%D];
+        }
+        const pn=Math.sqrt(px*px+py*py+pz*pz);
+        if(pn>1e-6){px/=pn;py/=pn;pz/=pn;}
+        const t=Math.min(1,Math.abs(hd[3])*0.5+0.5);
+        const rgb=colorMap(t);
+        pushVertex(r*px*1.5,r*py*1.5,r*pz*1.5,rgb[0],rgb[1],rgb[2]);
+      }
+    }
+
+    const posArr=new Float32Array(positions);
+    const colArr=new Float32Array(colors);
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(posArr,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(colArr,3));
+    if(indices.length>0){geo.setIndex(indices);geo.computeVertexNormals();}
+    // isFrame: 棍子模式底色 → 更淡更透明, 让棍子突出
+    const opacity=isFrame?0.15:0.55;
+    const mat=new THREE.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:opacity,side:THREE.DoubleSide,shininess:80,flatShading:D>=8&&D<=15,depthWrite:!isFrame});
+    manifoldMesh=new THREE.Mesh(geo,mat);scene.add(manifoldMesh);
+    // isFrame模式: 叠加wireframe线框(降低透明度避免遮挡棍子)
+    if(isFrame&&indices.length>0){
+      const wire=new THREE.LineSegments(new THREE.WireframeGeometry(geo),new THREE.LineBasicMaterial({color:0x6c5ce7,transparent:true,opacity:0.25}));
+      manifoldMesh.add(wire);
+    }
+    // D=16-32: 额外画纤维毛刺线段
+    if(D>=16&&D<=32){
+      const Nu_main=24,Nv_main=16; // 与主球面参数一致
+      const fiberBase=(Nu_main+1)*(Nv_main+1); // 主球面顶点数=(Nu+1)*(Nv+1)
+      const fiberSegs=Math.floor((positions.length/3-fiberBase)/2);
+      const fPos=[],fCol=[];
+      for(let k=0;k<fiberSegs;k++){
+        const ia=(fiberBase+k*2)*3,ib=(fiberBase+k*2+1)*3;
+        fPos.push(positions[ia],positions[ia+1],positions[ia+2]);
+        fPos.push(positions[ib],positions[ib+1],positions[ib+2]);
+        fCol.push(0.9,0.7,0.3,1.0,0.5,0.2);
+      }
+      const fgeo=new THREE.BufferGeometry();
+      fgeo.setAttribute('position',new THREE.Float32BufferAttribute(fPos,3));
+      fgeo.setAttribute('color',new THREE.Float32BufferAttribute(fCol,3));
+      const fmat=new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:isFrame?0.4:0.7});
+      const fmesh=new THREE.LineSegments(fgeo,fmat);
+      manifoldMesh.add(fmesh);
+    }
+    if(!isFrame)addDirPoints(dirs,hRot,tAnim);
+  }
+
+  // ============================================================
+  // 高维管状结构(棍子) — DeepSeek风格纯射线版
+  // 不叠加任何N维球mesh, 棍子端点分布本身反映高维结构
+  // 关键: 端点位置 = 高维旋转后的前3维(不归一化)
+  // - 超平面刷 D=4: 棍长≈√(3/3)=1.0, 端点贴近单位球
+  // - 超平面刷 D=50: 棍长≈√(3/49)≈0.25, 棍子很短
+  // - 均匀分布 D=50: 棍长≈√(3/50)≈0.24, 比刷更短
+  // ============================================================
+  function renderHypersphereTube(dirs){
+    const D=currentDim;
+    const hRot=parseFloat(document.getElementById('nd-rot-low').value)*Math.PI/180+0.3;
+    const tAnim=animTime;
+    const N=Math.min(dirs.length,D<=7?600:D<=32?500:400);
+    // === 1. 画从原点到方向端点的棍子 ===
+    const linePos=[],lineCol=[];
+    const endPts=[];
+    const scale=2.0;
+    for(let i=0;i<N;i++){
+      // noInject=true: 纯3D子空间投影
+      // raw=true: 不归一化, 棍长=|前3维|反映3D子空间占比
+      const p=ndProject3D(dirs[i],D,hRot,tAnim,true,true);
+      // DeepSeek风格微小扰动
+      const extra=(D>3)?0.06*(Math.random()-0.5):0;
+      const ex=(p.x+extra*0.3)*scale;
+      const ey=(p.y+extra*0.3)*scale;
+      const ez=(p.z+extra*0.3)*scale;
+      linePos.push(0,0,0,ex,ey,ez);
+      endPts.push({x:ex,y:ey,z:ez});
+      // 着色: hdMag(高维分量幅值) — 高维分量越大颜色越冷(蓝)
+      const hdMag=hdMagnitude(dirs[i],D);
+      const hue=Math.min(0.78,0.55+hdMag*0.3);
+      const rgb=hslToRgb(hue,0.85,0.6);
+      lineCol.push(rgb[0],rgb[1],rgb[2],rgb[0],rgb[1],rgb[2]);
+    }
+    const lgeo=new THREE.BufferGeometry();
+    lgeo.setAttribute('position',new THREE.Float32BufferAttribute(linePos,3));
+    lgeo.setAttribute('color',new THREE.Float32BufferAttribute(lineCol,3));
+    const lmat=new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.8,linewidth:2});
+    const lines=new THREE.LineSegments(lgeo,lmat);scene.add(lines);sticks.push(lines);
+    // === 2. 端点球 ===
+    const sPos=new Float32Array(N*3),sCol=new Float32Array(N*3);
+    for(let i=0;i<N;i++){
+      const pt=endPts[i];
+      sPos[i*3]=pt.x;sPos[i*3+1]=pt.y;sPos[i*3+2]=pt.z;
+      const hdMag=hdMagnitude(dirs[i],D);
+      const hue=Math.min(0.78,0.55+hdMag*0.3);
+      const rgb=hslToRgb(hue,0.85,0.65);
+      sCol[i*3]=rgb[0];sCol[i*3+1]=rgb[1];sCol[i*3+2]=rgb[2];
+    }
+    const sgeo=new THREE.BufferGeometry();
+    sgeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));
+    sgeo.setAttribute('color',new THREE.BufferAttribute(sCol,3));
+    const smat=new THREE.PointsMaterial({size:0.11,vertexColors:true,transparent:true,opacity:0.95,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false});
+    points=new THREE.Points(sgeo,smat);scene.add(points);
+    // === 3. 原点白球 ===
+    const oGeo=new THREE.SphereGeometry(0.06,12,12);
+    const oMat=new THREE.MeshBasicMaterial({color:0xffffff});
+    const oMesh=new THREE.Mesh(oGeo,oMat);scene.add(oMesh);sticks.push(oMesh);
+  }
+
+  // 叠加方向点云(也使用raw=true投影，保留高维信息)
+  function addDirPoints(dirs,hRot,tAnim){
+    const D=currentDim;
+    const N=Math.min(dirs.length,1500);
+    const pos=new Float32Array(N*3);
+    const col=new Float32Array(N*3);
+    for(let i=0;i<N;i++){
+      const p=ndProject3D(dirs[i],D,hRot,tAnim,true);
+      const scale=2.0;
+      pos[i*3]=p.x*scale;pos[i*3+1]=p.y*scale;pos[i*3+2]=p.z*scale;
+      const hdMag=hdMagnitude(dirs[i],D);
+      const hue=Math.min(0.85,0.15+hdMag*0.7);
+      const rgb=hslToRgb(hue,0.8,0.55);
+      col[i*3]=rgb[0];col[i*3+1]=rgb[1];col[i*3+2]=rgb[2];
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    const mat=new THREE.PointsMaterial({size:0.05,vertexColors:true,transparent:true,opacity:0.9,sizeAttenuation:true});
+    points=new THREE.Points(geo,mat);scene.add(points);
+  }
+
+  // ============================================================
+  // 降维探针: D→2D投影 + 残差着色
+  // ============================================================
+  function renderProbe(dirs){
+    const D=currentDim;
+    const hRot=parseFloat(document.getElementById('nd-rot-low').value)*Math.PI/180+0.3;
+    const tAnim=animTime;
+    const b1=new Float64Array(D),b2=new Float64Array(D);
+    b1[0]=1;b2[1]=1;
+    const angles=[];for(let p=0;p<Math.min(8,Math.floor(D/2));p++)angles.push(hRot*(1+p*0.2)+tAnim*0.05);
+    rotateND_multi(b1,D,angles);rotateND_multi(b2,D,angles);
+    const N=Math.min(dirs.length,2000);
+    const pos=new Float32Array(N*3),col=new Float32Array(N*3);
+    for(let i=0;i<N;i++){
+      let px=0,py=0;
+      for(let d=0;d<D;d++){px+=dirs[i][d]*b1[d];py+=dirs[i][d]*b2[d];}
+      const residual=Math.sqrt(Math.max(0,1-px*px-py*py));
+      pos[i*3]=px*2.5;pos[i*3+1]=py*2.5;pos[i*3+2]=0;
+      const t=Math.min(1,residual);
+      const rgb=hslToRgb(0.05+t*0.55,0.8,0.5);
+      col[i*3]=rgb[0];col[i*3+1]=rgb[1];col[i*3+2]=rgb[2];
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    const mat=new THREE.PointsMaterial({size:0.04,vertexColors:true,transparent:true,opacity:0.85,sizeAttenuation:true});
+    points=new THREE.Points(geo,mat);scene.add(points);
+  }
+
+  // ============================================================
+  // N维截面: 超球面与3D子空间截面
+  // ============================================================
+  function renderSection(dirs){
+    const D=currentDim;
+    const hRot=parseFloat(document.getElementById('nd-rot-low').value)*Math.PI/180+0.3;
+    const tAnim=animTime;
+    const res=24;
+    const pos=[],col=[],idx=[];
+    const numSections=Math.min(4,Math.max(1,Math.floor(D/3)));
+    for(let s=0;s<numSections;s++){
+      const ck=(s-numSections/2+0.5)*0.4;
+      const hd0=new Float64Array(D);
+      for(let d=3;d<D;d++)hd0[d]=ck*Math.sin(d*0.7+s*1.2);
+      let baseNrm=0;for(let d=3;d<D;d++)baseNrm+=hd0[d]*hd0[d];
+      baseNrm=Math.sqrt(baseNrm);
+      const maxR=Math.sqrt(Math.max(0.01,1-baseNrm*baseNrm));
+      for(let i=0;i<=res;i++){
+        const theta=Math.PI*i/res;
+        for(let j=0;j<=res;j++){
+          const phi=2*Math.PI*j/res;
+          const hd=new Float64Array(hd0);
+          hd[0]=maxR*Math.sin(theta)*Math.cos(phi);
+          hd[1]=maxR*Math.cos(theta);
+          hd[2]=maxR*Math.sin(theta)*Math.sin(phi);
+          const p=ndProject3D(hd,D,hRot,tAnim);
+          pos.push(p.x*1.5,p.y*1.5,p.z*1.5);
+          const t=s/Math.max(1,numSections-1);
+          const rgb=colorMap(0.55+t*0.3);
+          col.push(rgb[0],rgb[1],rgb[2]);
+        }
+      }
+    }
+    const ptsPerSection=(res+1)*(res+1);
+    for(let s=0;s<numSections;s++){
+      const off=s*ptsPerSection;
+      for(let i=0;i<res;i++)for(let j=0;j<res;j++){
+        const a=off+i*(res+1)+j,b=a+1,c=off+(i+1)*(res+1)+j,d=c+1;
+        idx.push(a,b,c,b,d,c);
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    geo.setIndex(idx);geo.computeVertexNormals();
+    const mat=new THREE.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:0.3,side:THREE.DoubleSide,shininess:60,flatShading:true});
+    manifoldMesh=new THREE.Mesh(geo,mat);scene.add(manifoldMesh);
+    addDirPoints(dirs,hRot,tAnim);
+  }
+
+  // ============================================================
+  // 主更新函数
+  // ============================================================
+  function updateAll(cfgKey,dim,view){
+    const cfgNames={brush:'超平面刷',torus:'Clifford环面',uniform:'均匀分布',multi:'多重旋转刷'};
+    cfgName.textContent=cfgNames[cfgKey]+' · D='+dim;
+    const N=2000;
+    let dirs;
+    switch(cfgKey){
+      case 'brush':dirs=genBrush(N,dim);break;
+      case 'torus':dirs=genTorus(N,dim);break;
+      case 'uniform':dirs=genUniform(N,dim);break;
+      case 'multi':dirs=genMulti(N,dim);break;
+      default:dirs=genUniform(N,dim);
+    }
+    ndDirs=dirs;
+    projAxes=initProjAxes(dim);
+    // 应用当前旋转
+    const lo=parseFloat(document.getElementById('nd-rot-low').value)*Math.PI/180;
+    const mid=parseFloat(document.getElementById('nd-rot-mid').value)*Math.PI/180;
+    const hi=parseFloat(document.getElementById('nd-rot-high').value)*Math.PI/180;
+    rotateProjAxes(projAxes,dim,lo,mid,hi);
+
+    const sp=specEntropyND(dirs,dim);
+    hDirEl.textContent=sp.H.toFixed(4);
+    gapEl.textContent=maxGapND(dirs,dim).toFixed(4);
+    hJointEl.textContent=jointEntropyND(dirs,dim).toFixed(4);
+    tpEl.textContent=tripleProdND(dirs,dim).toFixed(4);
+    statusInfo.textContent='H='+sp.H.toFixed(3);
+    const cn=getThreshold(dim);
+    const axiomOk=sp.H<cn?'✅ H<c_n 谱熵公理成立':'⚠️ H≥c_n 谱熵偏高';
+    dimInfo.textContent='D='+dim+' · c_n='+cn.toFixed(2)+' · H='+sp.H.toFixed(3)+' · '+axiomOk;
+    // 更新N维信息
+    if(ndDimVal)ndDimVal.textContent=dim;
+    if(ndRdVal)ndRdVal.textContent=R_d(dim).toExponential(3);
+    // 图表
+    renderBars(sp.energies);
+    const nu=computeNuTheta(dirs,dim);
+    renderPhase(nu);
+    renderParallel(dirs);
+    const betaRes=computeBeta(dirs,dim);
+    renderBeta(betaRes);
+    // 3D场景
+    if(typeof THREE!=='undefined')renderScene(dirs,view);
+  }
+
+  // ============================================================
+  // UI事件绑定
+  // ============================================================
+  document.querySelectorAll('#cfg-overlay .btn').forEach(btn=>{
+    btn.addEventListener('click',function(){
+      document.querySelectorAll('#cfg-overlay .btn').forEach(b=>b.classList.remove('active'));
+      this.classList.add('active');currentCfg=this.dataset.cfg;
+      updateAll(currentCfg,currentDim,currentView);
+    });
+  });
+  const dimSlider=document.getElementById('dim-slider');
+  const dimInput=document.getElementById('dim-input');
+  function updateDim(d){d=Math.max(2,Math.min(500,Math.round(d)));currentDim=d;dimSlider.value=Math.min(d,100);dimInput.value=d;updateAll(currentCfg,currentDim,currentView);}
+  dimSlider.addEventListener('input',()=>updateDim(parseInt(dimSlider.value)));
+  dimInput.addEventListener('change',()=>updateDim(parseInt(dimInput.value)));
+  document.querySelectorAll('.view-btn').forEach(btn=>{
+    btn.addEventListener('click',function(){
+      document.querySelectorAll('.view-btn').forEach(b=>b.classList.remove('active'));
+      this.classList.add('active');currentView=this.dataset.view;
+      updateAll(currentCfg,currentDim,currentView);
+    });
+  });
+  // N维旋转控件
+  ['nd-rot-low','nd-rot-mid','nd-rot-high'].forEach(id=>{
+    document.getElementById(id).addEventListener('input',e=>{
+      const vId=id+'-v';document.getElementById(vId).textContent=e.target.value+'°';
+      if(projAxes&&ndDirs){
+        const lo=parseFloat(document.getElementById('nd-rot-low').value)*Math.PI/180;
+        const mid=parseFloat(document.getElementById('nd-rot-mid').value)*Math.PI/180;
+        const hi=parseFloat(document.getElementById('nd-rot-high').value)*Math.PI/180;
+        projAxes=initProjAxes(currentDim);
+        rotateProjAxes(projAxes,currentDim,lo,mid,hi);
+        reprojectPoints();
+      }
+    });
+  });
+  document.getElementById('nd-anim-spd').addEventListener('input',e=>{
+    animSpd=e.target.value/100;document.getElementById('nd-anim-spd-v').textContent=animSpd.toFixed(2);
+  });
+  document.querySelectorAll('.nd-btn[data-ndtoggle]').forEach(btn=>{
+    btn.addEventListener('click',function(){
+      this.classList.toggle('on');
+      const key=this.dataset.ndtoggle;
+      if(key==='auto')ndAutoRotate=this.classList.contains('on');
+      if(key==='axes'){ndShowAxes=this.classList.contains('on');if(ndDirs)renderScene(ndDirs,currentView);}
+      if(key==='sphere'){ndShowSphere=this.classList.contains('on');if(sphere)sphere.visible=ndShowSphere;}
+    });
+  });
+  // N维显示模式切换
+  const ndModeDescs={
+    default:'默认: N维超球面mesh(DGK风格)，D越大形状越复杂',
+    probe:'🔬探针: D→2D投影，颜色=残差(红=高维信息丢失)',
+    section:'🔪截面: 超球面与3D子空间的截面切片'
+  };
+  document.querySelectorAll('.nd-btn[data-ndmode]').forEach(btn=>{
+    btn.addEventListener('click',function(){
+      document.querySelectorAll('.nd-btn[data-ndmode]').forEach(b=>b.classList.remove('on'));
+      this.classList.add('on');
+      ndMode=this.dataset.ndmode;
+      const descEl=document.getElementById('nd-mode-desc');
+      if(descEl)descEl.textContent=ndModeDescs[ndMode]||'';
+      if(ndDirs)renderScene(ndDirs,currentView);
+    });
+  });
+  window.addEventListener('resize',()=>{
+    if(renderer&&wrap){const r=wrap.getBoundingClientRect();if(camera){camera.aspect=r.width/r.height;camera.updateProjectionMatrix();}renderer.setSize(r.width,r.height);}
+  });
+  setTimeout(()=>{
+    const initDim=parseInt(dimSlider.value);currentDim=initDim;dimInput.value=initDim;
+    updateAll('brush',initDim,'point');
+  },200);
+})();
+</script>
+</body>
+</html>
